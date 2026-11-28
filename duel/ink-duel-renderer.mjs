@@ -1,3 +1,4 @@
+import {particleEmission} from './ink-duel-render-budget.mjs';
 import * as THREE from './vendor/three/three.module.js';
 import { SYMBOL_PATHS } from './symbol-catalog.mjs';
 import { distance } from './ink-duel-strokes.mjs';
@@ -23,6 +24,7 @@ export class DuelRenderer {
     this.ground=new THREE.Mesh(new THREE.PlaneGeometry(48,28),new THREE.MeshBasicMaterial({map:this.texture}));
     this.ground.rotation.x=-Math.PI/2;this.ground.receiveShadow=true;this.scene.add(this.ground);
     const rim=new THREE.Mesh(new THREE.BoxGeometry(480.3,.2,280.3),new THREE.MeshStandardMaterial({color:'#34453e',roughness:.7}));rim.position.set(240,-.13,140);this.scene.add(rim);this.ground.position.set(24,0,14);
+    this.emissions=new Map();this.particleColors=new Map();
     this.wells=[this.inkwell(0),this.inkwell(1)];this.objects=new Map();this.rings=new Map();this.particles=[];this.bursts=[];this.tick=0;
     const count=5000;this.positions=new Float32Array(count*3);this.colors=new Float32Array(count*3);this.sizes=new Float32Array(count);this.alphas=new Float32Array(count);
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(this.positions,3));geo.setAttribute('color',new THREE.BufferAttribute(this.colors,3));geo.setAttribute('size',new THREE.BufferAttribute(this.sizes,1));
@@ -112,7 +114,7 @@ export class DuelRenderer {
     if(this.hoverSegment){const {segment:a}=this.hoverSegment;const p=a.a||a;c.fillStyle='#142d34';c.font='.24px monospace';c.textAlign='center';c.fillText(`(${Math.ceil(a.hp)}/${a.maxHp} PV)`,p.x,p.y-.25);}
     c.setTransform(1,0,0,1,0,0);this.texture.needsUpdate=true;
   }
-  addParticle(x,y,z,color,size,life,vx=0,vz=0,vy=0){if(this.particles.length>=4500)return;this.particles.push({x,y,z,color:new THREE.Color(color),size,life,max:life,vx,vz,vy});}
+  addParticle(x,y,z,color,size,life,vx=0,vz=0,vy=0){if(this.particles.length>=4500)return;let cached=this.particleColors.get(color);if(!cached){cached=new THREE.Color(color);this.particleColors.set(color,cached);}this.particles.push({x,y,z,color:cached,size,life,max:life,vx,vz,vy});}
   update(s,dt){
     this.tick+=dt;const t=this.tick;
     if(t-this.lastTexture>.045){this.drawPaper(s);this.lastTexture=t;}
@@ -133,9 +135,12 @@ export class DuelRenderer {
       if(!ring){ring=new THREE.Mesh(new THREE.TorusGeometry(seal.radius||.81,.022,6,64),new THREE.MeshBasicMaterial({color:seal.recipe.color,transparent:true,opacity:.8}));ring.rotation.x=Math.PI/2;this.rings.set(seal.id,ring);this.scene.add(ring);}ring.position.set(seal.x,.025,seal.y);ring.material.opacity=.5+Math.sin(t*4)*.2;
     }
     for(const [id,mesh]of this.rings)if(!active.has(id)){this.scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();this.rings.delete(id);}
+    const liveEffects=new Set();
     for(const e of s.effects){
+      liveEffects.add(e.id);
       const family=e.recipe.family,palette=FX[family]||[e.color,'#e4fffb',e.color];
-      const count=dt>0?Math.ceil(dt*95*this.quality*(e.fade??1)):0;
+      const emission=particleEmission(this.emissions.get(e.id)||0,dt,95*this.quality*(e.fade??1)),count=emission.count;
+      this.emissions.set(e.id,emission.credit);
       for(let i=0;i<count;i++){
         const a=(e.id*13.1+i*4.7+t*7),offset=Math.sin(a)*e.radius*.8;
         const x=e.x+Math.cos(a)*offset,z=e.y+Math.sin(a)*offset;
@@ -145,6 +150,7 @@ export class DuelRenderer {
         else this.addParticle(x,.15,z,palette[i%3],family==='smoke'?68:15,.55,Math.cos(a)*.25,Math.sin(a)*.25,.3);
       }
     }
+    for(const id of this.emissions.keys())if(!liveEffects.has(id))this.emissions.delete(id);
     let index=0;const scale=this.container.clientHeight/(this.camera.top-this.camera.bottom)/45;
     for(let i=this.particles.length-1;i>=0;i--){const p=this.particles[i];p.life-=dt;if(p.life<=0){this.particles[i]=this.particles.at(-1);this.particles.pop();continue;}p.x+=p.vx*dt;p.z+=p.vz*dt;p.y=Math.max(.04,p.y+p.vy*dt);const a=p.life/p.max;
       this.positions.set([p.x,p.y,p.z],index*3);this.colors.set([p.color.r,p.color.g,p.color.b],index*3);this.alphas[index]=Math.min(1,a*2)*.8;this.sizes[index]=p.size*scale*(.5+a*.5);index++;}

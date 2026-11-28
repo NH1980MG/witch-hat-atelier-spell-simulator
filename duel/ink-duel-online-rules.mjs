@@ -1,5 +1,5 @@
-import {command} from './ink-duel-engine.mjs?v=vital-ink-5';
-import {attachGlyph,stampGlyph,syncDrawnSeals} from './ink-duel-freehand.mjs?v=vital-ink-5';
+import {command} from './ink-duel-engine.mjs?v=performance-6';
+import {attachGlyph,stampGlyph,syncDrawnSeals} from './ink-duel-freehand.mjs?v=performance-6';
 import {steerEffect} from './ink-duel-steering.mjs';
 
 export function flipPlayers(s){
