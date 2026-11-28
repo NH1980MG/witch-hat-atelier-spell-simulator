@@ -11,8 +11,10 @@ try{
   assert.ok(peers[1].action(states[1],{type:'stroke',points:[{x:30,y:16},{x:31,y:16}]}).ok);
   await until(()=>states[0].strokes.length===1&&states[1].strokes.length===1&&peers[1].actions.size===0);
   assert.equal(states[0].strokes[0].owner,1);assert.equal(states[1].strokes[0].owner,0);
+  assert.equal(states[0].players[1].hp,298);assert.equal(states[1].players[0].hp,298);
+  assert.ok(states.every(s=>s.players.every(p=>!('ink' in p))));
   await peers[0].ready();await peers[1].ready();await until(()=>states.every(s=>s.phase==='combat'));
   assert.ok(peers[1].action(states[1],{type:'move-well',dx:0,dy:1,dt:.05}).ok);
   await until(()=>states[0].players[1].y>14);
-  console.log('PASS: '+mode+' pairing, stroke ownership, readiness, shared combat, movement');
+  console.log('PASS: '+mode+' pairing, stroke ownership, shared vital ink, readiness, shared combat, movement');
 }finally{await Promise.all(peers.map(p=>p.leave()));}

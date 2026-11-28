@@ -1,3 +1,4 @@
+import {finishIfInkEmpty} from './ink-duel-vital-ink.mjs';
 import { distance, makeStroke } from './ink-duel-strokes.mjs';
 import { compileDuelRecipe, DUEL_CATALOG } from './ink-duel-catalog.mjs';
 import { SYMBOL_PATHS } from './symbol-catalog.mjs';
@@ -15,10 +16,11 @@ export function stampGlyph(s,name,point){
   const cost=paths.reduce((sum,ps)=>sum+ps.reduce((n,p,i)=>n+(i?distance(p,ps[i-1])*2:0),0),0);
   if(!canWrite(s,0,paths.flat()))return {ok:false,message:'Rapprochez votre encrier : portee de dessin 8 unites'};
   const strokes=paths.map((points,i)=>makeStroke(s.nextId+i,0,points)).filter(st=>st.segments.length);
-  if(s.players[0].ink<cost||s.strokes.length+strokes.length>s.rules.maxStrokes)return {ok:false,message:'Encre ou capacite insuffisante'};
-  s.players[0].ink-=cost;s.nextId+=paths.length;s.strokes.push(...strokes);
+  if(s.players[0].hp<cost||s.strokes.length+strokes.length>s.rules.maxStrokes)return {ok:false,message:'Encre ou capacite insuffisante'};
+  s.players[0].hp-=cost;s.nextId+=paths.length;s.strokes.push(...strokes);
   const result=attachGlyph(s,{name,rect,strokeIds:strokes.map(st=>st.id)});
   if(result.ok)s.usedTemplates.push(name);
+  finishIfInkEmpty(s);
   return result;
 }
 export function rectangle(a,b){return {x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};}
