@@ -1,4 +1,4 @@
-import {inkBlocks} from './ink-duel-barriers.mjs';
+import {inkBlocks} from './ink-duel-barriers.mjs?v=performance-6';
 const has=(e,op)=>e.recipe.ops.includes(op);
 const wind=e=>['wind','whorling-wind','guidance'].includes(e.recipe.family)||['pull','push','gather'].some(op=>has(e,op));
 const cooling=e=>e.recipe.family==='water'&&!e.recipe.solid||has(e,'cool');
@@ -10,13 +10,13 @@ function weaken(e,amount){
   if(e.power<.005)e.life=0;
 }
 // One stable pair pass before damage. No team exemptions: friendly effects react too.
-export function reactEffects(s,dt){
+export function reactEffects(s,dt,ink=s.strokes){
   const live=s.effects.filter(e=>e.life>0).sort((a,b)=>a.id-b.id);
   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
     const a=live[i],b=live[j];
     if(a.life<=0||b.life<=0||Math.hypot(a.x-b.x,a.y-b.y)>=a.radius+b.radius)continue;
     if(!affects(a,b)&&!affects(b,a))continue;
-    const barriers=s.strokes.filter(st=>st.sealId!==a.source&&st.sealId!==b.source);
+    const barriers=ink.withoutSources?ink.withoutSources(a.source,b.source):ink.filter(st=>st.sealId!==a.source&&st.sealId!==b.source);
     if(inkBlocks(a,b,barriers,null))continue;
     for(const [field,other] of [[a,b],[b,a]]){
       const family=field.recipe.family;

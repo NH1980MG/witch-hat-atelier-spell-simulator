@@ -1,10 +1,10 @@
 import {DUEL_CATALOG} from './ink-duel-catalog.mjs';
-import {createMatch,command as localCommand,stepMatch,sealAt,isSealIntact,RULES} from './ink-duel-engine.mjs?v=vital-ink-5';
-import {OnlineDuel} from './ink-duel-online.mjs?v=vital-ink-5';
+import {createMatch,command as localCommand,stepMatch,sealAt,isSealIntact,RULES} from './ink-duel-engine.mjs?v=performance-6';
+import {OnlineDuel} from './ink-duel-online.mjs?v=performance-6';
 import {nearestSegment,distance} from './ink-duel-strokes.mjs';
-import {DuelRenderer} from './ink-duel-renderer.mjs?v=steering-1';
+import {DuelRenderer} from './ink-duel-renderer.mjs?v=performance-6';
 import {createDuelPhysics} from './ink-duel-world.mjs?v=stasis-2';
-import {rectangle,insideRect,strokePoints,attachGlyph,syncDrawnSeals,stampGlyph} from './ink-duel-freehand.mjs?v=vital-ink-5';
+import {rectangle,insideRect,strokePoints,attachGlyph,syncDrawnSeals,stampGlyph} from './ink-duel-freehand.mjs?v=performance-6';
 
 const $=id=>document.getElementById(id),keys=new Set();
 import {effectAt,steerEffect} from './ink-duel-steering.mjs';

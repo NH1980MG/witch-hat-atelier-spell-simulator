@@ -1,8 +1,8 @@
 import {finishIfInkEmpty} from './ink-duel-vital-ink.mjs';
 import { compileDuelRecipe, PRESETS, DUEL_CATALOG } from './ink-duel-catalog.mjs';
 import { distance, makeStroke, ringPoints, nearestSegment, segmentDistance } from './ink-duel-strokes.mjs';
-import {moveAlongInk,inkBlocks} from './ink-duel-barriers.mjs';
-import {reactEffects} from './ink-duel-reactions.mjs';
+import {moveAlongInk,inkBlocks,createInkIndex} from './ink-duel-barriers.mjs?v=performance-6';
+import {reactEffects} from './ink-duel-reactions.mjs?v=performance-6';
 import {canWrite,fadeEffect} from './ink-duel-scale.mjs';
 
 export const RULES=Object.freeze({width:480,height:280,preparation:30,combat:300,overtime:60,health:300,regen:3,step:1/60,maxSeals:18,maxStrokes:400,maxParticles:350});
@@ -198,22 +198,22 @@ function spawn(s,seal){
     radius,life:staticField?.42*r.strength:r.range/Math.max(.1,r.speed),age:0,travel:0,recipe:r,power:r.power*(family==='water'&&pool?1-.35*pool.impurity:1),color:r.color});
   if(has(r,'burst'))source.hp=Math.max(0,source.hp-.25);
 }
-function effects(s,dt){
-  const pointInEffect=(e,p)=>distance(e,p)<e.radius&&!inkBlocks(e,p,s.strokes,e.source);
+function effects(s,dt,ink){
+  const pointInEffect=(e,p)=>distance(e,p)<e.radius&&!inkBlocks(e,p,ink,e.source);
   const heat=new Map(),wet=new Map(),wash=new Map(),nodeHeat=new Map(),wellHeat=[0,0];
   const contactMap=new Map();
   for(const e of s.effects){
     if(e.stoppedUntil>s.time){contactMap.set(e,new Set());continue;}
     e.age+=dt;e.life-=dt;e.px=e.x;e.py=e.y;
     const r=e.recipe,source=s.seals.find(x=>x.id===e.source);
-    contactMap.set(e,moveAlongInk(e,dt,s.strokes));
+    contactMap.set(e,moveAlongInk(e,dt,ink));
     e.travel+=Math.hypot(e.vx,e.vy)*dt;
     fadeEffect(e);
     if(e.travel>r.range||e.x<0||e.x>RULES.width||e.y<0||e.y>RULES.height)e.life=0;
     if(e.life<=0)continue;
     if(has(r,'portal')&&e.age>.6&&!e.teleported&&source){const a=Math.atan2(source.target.y-source.y,source.target.x-source.x),d=Math.min(r.range,distance(source,source.target));e.x=clamp(source.x+Math.cos(a)*d,.5,RULES.width-.5);e.y=clamp(source.y+Math.sin(a)*d,.5,RULES.height-.5);e.teleported=true;event(s,'portal',e.x,e.y,r.color);}
   }
-  reactEffects(s,dt);
+  reactEffects(s,dt,ink);
   for(const e of s.effects){
     if(e.life<=0||e.stoppedUntil>s.time)continue;
     const r=e.recipe,contacts=contactMap.get(e)||new Set();
@@ -234,21 +234,21 @@ function effects(s,dt){
     if(r.family==='smoke'||has(r,'conceal'))for(const seal of s.seals)if(pointInEffect(e,seal))seal.hiddenUntil=s.time+.5;
     if(r.family==='light'&&!has(r,'conceal')&&!s.effects.some(f=>f.life>0&&f.recipe.family==='smoke'&&pointInEffect(f,e)))for(const seal of s.seals)if(pointInEffect(e,seal))seal.revealedUntil=s.time+.5;
     if(r.family==='repetition'){
-      for(const stroke of s.strokes)if(stroke.owner===e.owner&&stroke.sealId!==e.source)for(const seg of stroke.segments)if(pointInEffect(e,seg.a)&&seg.lastHit<s.time-1)seg.hp=Math.min(seg.maxHp,seg.hp+dt*.8);
+      for(const stroke of ink.near(e,e.radius))if(stroke.owner===e.owner&&stroke.sealId!==e.source)for(const seg of stroke.segments)if(pointInEffect(e,seg.a)&&seg.lastHit<s.time-1)seg.hp=Math.min(seg.maxHp,seg.hp+dt*.8);
       for(const o of s.objects)if(o.owner===e.owner&&o.source!==e.source&&o.hp>0&&pointInEffect(e,o))o.hp=Math.min(o.maxHp,o.hp+dt*.8);
     }
     if(fire||water){
-      for(const stroke of s.strokes)for(const seg of stroke.segments){
+      for(const stroke of ink.near(e,e.radius,contacts))for(const seg of stroke.segments){
         const mid={x:(seg.a.x+seg.b.x)/2,y:(seg.a.y+seg.b.y)/2};
         if(seg.hp>0&&(contacts.has(seg)||pointInEffect(e,mid))&&stroke.sealId!==e.source){
           if(fire)heat.set(seg,Math.max(heat.get(seg)||0,5*e.power));else {wet.set(seg,true);seg.wetUntil=s.time+1;if(r.family==='water')wash.set(seg,Math.max(wash.get(seg)||0,2*e.power));}
         }
       }
       for(const seal of s.seals)if(seal.id!==e.source)for(const n of seal.nodes)if(pointInEffect(e,n)&&fire)nodeHeat.set(n,Math.max(nodeHeat.get(n)||0,5*e.power));
-      for(let i=0;i<2;i++)if(distance(e,s.players[i])<e.radius+.5&&fire&&!inkBlocks(e,s.players[i],s.strokes,e.source))wellHeat[i]=Math.max(wellHeat[i],10*e.power);
+      for(let i=0;i<2;i++)if(distance(e,s.players[i])<e.radius+.5&&fire&&!inkBlocks(e,s.players[i],ink,e.source))wellHeat[i]=Math.max(wellHeat[i],10*e.power);
     }
     for(const o of s.objects){
-      if(o.hp<=0||o.source===e.source||o.height>.5||distance(o,e)>o.r+e.radius||inkBlocks(e,o,s.strokes,e.source))continue;
+      if(o.hp<=0||o.source===e.source||o.height>.5||distance(o,e)>o.r+e.radius||inkBlocks(e,o,ink,e.source))continue;
       if(fire){o.hp=Math.max(0,o.hp-dt*e.power*(o.material==='crystal'?12:2));if(Math.hypot(e.vx,e.vy)>0)e.life=0;}
       if(water){
         o.vx+=e.vx*dt/o.mass;o.vy+=e.vy*dt/o.mass;
@@ -267,7 +267,7 @@ function effects(s,dt){
   for(let i=0;i<2;i++){s.players[i].hp=Math.max(0,s.players[i].hp-wellHeat[i]*dt);if(wellHeat[i]&&random(s)<dt*8)event(s,'impact',s.players[i].x,s.players[i].y,'#ff713e',1);}
   s.effects=s.effects.filter(e=>e.life>0);
 }
-function moveObjects(s,dt,physics){
+function moveObjects(s,dt,physics,ink){
   for(const o of s.objects){
     if(o.stoppedUntil>s.time){o.stasisVelocity??={x:o.vx,y:o.vy};o.vx=o.vy=0;}
     else if(o.stasisVelocity){o.vx=o.stasisVelocity.x;o.vy=o.stasisVelocity.y;delete o.stasisVelocity;}
@@ -286,7 +286,7 @@ function moveObjects(s,dt,physics){
       if(o.travel>o.recipe.range||distance(o,o.initial)>o.recipe.range){o.hp=0;continue;}
     }
     const speed=Math.hypot(o.vx,o.vy);
-    if(speed>.5&&o.height<.5)for(const st of s.strokes)if(st.sealId!==o.source)for(const seg of st.segments){if(seg.hp>0&&segmentDistance(o,seg.a,seg.b)<o.r){damageSegment(s,seg,Math.min(20,speed*o.mass)*dt);}}
+    if(speed>.5&&o.height<.5)for(const st of ink.near(o,o.r))if(st.sealId!==o.source)for(const seg of st.segments){if(seg.hp>0&&segmentDistance(o,seg.a,seg.b)<o.r){damageSegment(s,seg,Math.min(20,speed*o.mass)*dt);}}
     if(o.owner!=null&&o.height<.5)for(const player of s.players){if(distance(o,player)<o.r+.5){const speed=Math.hypot(o.vx,o.vy);if(speed<.5)continue;player.hp=Math.max(0,player.hp-Math.min(18,speed*o.mass));o.vx*=-.3;o.vy*=-.3;o.hp-=20;event(s,'impact',o.x,o.y,'#cfb57b');}}
     if(!physics)for(const other of s.objects){if(other===o||other.hp<=0||other.height!==o.height)continue;const d=distance(o,other),min=o.r+other.r;if(d>0&&d<min){o.x+=(o.x-other.x)/d*(min-d)*.5;o.y+=(o.y-other.y)/d*(min-d)*.5;o.vx*=.8;o.vy*=.8;}}
   }
@@ -379,7 +379,8 @@ export function stepMatch(s,dt=RULES.step,physics=null){
     p.hp-=cost;seal.pulse-=dt;
     if(seal.pulse<=0){seal.pulse=.16;spawn(s,seal);}
   }
-  effects(s,dt);moveObjects(s,dt,physics);
+  const ink=createInkIndex(s.strokes);
+  effects(s,dt,ink);moveObjects(s,dt,physics,ink);
   if(finishIfInkEmpty(s))return;
   if(s.phase==='combat'&&s.phaseTime>=300){if(Math.abs(s.players[0].hp-s.players[1].hp)>.01){s.phase='ended';s.winner=s.players[0].hp>s.players[1].hp?0:1;}else{s.phase='overtime';s.phaseTime=0;}}
   else if(s.phase==='overtime'&&s.phaseTime>=60){s.phase='ended';s.winner=Math.abs(s.players[0].hp-s.players[1].hp)<.01?'draw':s.players[0].hp>s.players[1].hp?0:1;}
