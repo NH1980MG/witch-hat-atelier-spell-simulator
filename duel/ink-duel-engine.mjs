@@ -1,17 +1,18 @@
+import {finishIfInkEmpty} from './ink-duel-vital-ink.mjs';
 import { compileDuelRecipe, PRESETS, DUEL_CATALOG } from './ink-duel-catalog.mjs';
 import { distance, makeStroke, ringPoints, nearestSegment, segmentDistance } from './ink-duel-strokes.mjs';
 import {moveAlongInk,inkBlocks} from './ink-duel-barriers.mjs';
 import {reactEffects} from './ink-duel-reactions.mjs';
 import {canWrite,fadeEffect} from './ink-duel-scale.mjs';
 
-export const RULES=Object.freeze({width:480,height:280,preparation:30,combat:300,overtime:60,health:300,ink:100,inkCap:150,regen:3,step:1/60,maxSeals:18,maxStrokes:400,maxParticles:350});
+export const RULES=Object.freeze({width:480,height:280,preparation:30,combat:300,overtime:60,health:300,regen:3,step:1/60,maxSeals:18,maxStrokes:400,maxParticles:350});
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const finite=n=>Number.isFinite(n);
 const has=(r,op)=>r.ops.includes(op);
 export function createMatch(options={}){
   return {rules:RULES,mode:options.mode==='experimental'?'experimental':'standard',ai:options.ai!==false,
     seed:(options.seed??8341)>>>0,phase:'preparation',time:0,phaseTime:0,winner:null,paused:false,nextId:1,
-    players:[{x:18,y:14,hp:300,ink:100},{x:30,y:14,hp:300,ink:100}],
+    players:[{x:18,y:14,hp:RULES.health},{x:30,y:14,hp:RULES.health}],
     strokes:[],glyphs:[],usedTemplates:[],seals:[],effects:[],events:[],repairs:[null,null],aiTime:0,accumulator:0,
     objects:[...[-1,1].flatMap(side=>[9,19].map(y=>({id:`rock-${side}-${y}`,x:24+side*3,y,vx:0,vy:0,r:.7,hp:180,maxHp:180,mass:4,material:'earth',height:0})))],
     resources:[{x:19,y:10,material:'water',amount:120,impurity:1},{x:29,y:18,material:'water',amount:120,impurity:1},
@@ -25,6 +26,12 @@ function fail(message){return {ok:false,message};}
 function activeCount(s,owner){return s.seals.filter(x=>x.owner===owner&&(x.active||x.charging>0)).length;}
 function intact(s,seal){const ids=seal.drawn?[...seal.ringStrokeIds,...seal.glyphStrokeIds]:[seal.strokeId];return seal.nodes.every(n=>n.hp>0)&&ids.every(id=>s.strokes.find(x=>x.id===id)?.segments.every(x=>x.hp>0));}
 export function command(s,c){
+  finishIfInkEmpty(s);
+  const result=applyCommand(s,c);
+  finishIfInkEmpty(s);
+  return result;
+}
+function applyCommand(s,c){
   if(c.type==='pause'){if(s.phase!=='ended')s.paused=!s.paused;return {ok:true};}
   if(s.paused||s.phase==='ended')return fail('Partie en pause ou terminee');
   if(c.type==='start'){if(s.phase==='preparation'){s.phase='combat';s.phaseTime=0;}return {ok:true};}
@@ -78,9 +85,9 @@ export function command(s,c){
     if(s.seals.some(x=>distance(x,c)<1.7))return fail('Cercles trop proches');
     let recipe;try{recipe=compileDuelRecipe(c.recipe,s.mode);}catch(e){return fail(e.message);}
     const cost=recipe.cost+2*Math.PI*.8*2;
-    if(p.ink<cost)return fail('Encre insuffisante');
+    if(p.hp<cost)return fail('Encre insuffisante');
     const id=s.nextId++,strokeId=s.nextId++;
-    p.ink-=cost;
+    p.hp-=cost;
     const angle=finite(c.angle)?c.angle:owner===0?0:Math.PI;
     const seal={id,strokeId,owner,x:c.x,y:c.y,angle,recipe,active:false,charging:0,pulse:0,stoppedUntil:0,immuneUntil:0,
       target:{x:s.players[1-owner].x,y:s.players[1-owner].y},nodes:[{x:c.x,y:c.y,hp:100,maxHp:100,lastHit:-1000,kind:'sigil'},
@@ -95,9 +102,9 @@ export function command(s,c){
     if(!canWrite(s,owner,c.points))return fail('Rapprochez votre encrier : portee de dessin 8 unites');
     const thickness=clamp(Number(c.thickness)||1,.5,2);
     const length=c.points.reduce((n,v,i)=>n+(i?distance(v,c.points[i-1]):0),0),cost=length*2*thickness;
-    if(length<.05||p.ink<cost)return fail('Encre insuffisante ou trace trop court');
+    if(length<.05||p.hp<cost)return fail('Encre insuffisante ou trace trop court');
     const stroke=makeStroke(s.nextId++,owner,c.points,thickness);if(!stroke.segments.length)return fail('Trace invalide');
-    p.ink-=cost;s.strokes.push(stroke);return {ok:true,id:stroke.id};
+    p.hp-=cost;s.strokes.push(stroke);return {ok:true,id:stroke.id};
   }
   if(c.type==='repair'){s.repairs[owner]=c.point&&territory(owner,c.point)?{owner,point:{...c.point}}:null;return {ok:true};}
   const seal=s.seals.find(x=>x.id===c.id&&x.owner===owner);if(!seal)return fail('Selectionnez votre cercle');
@@ -105,8 +112,8 @@ export function command(s,c){
     if(seal.drawn)return fail('Ajoutez les signes par dessin dans le cercle');
     if(seal.active||seal.charging)return fail('Arretez le cercle avant de modifier ses signes');
     let recipe;try{recipe=compileDuelRecipe(c.recipe,s.mode);}catch(e){return fail(e.message);}
-    if(p.ink<recipe.cost)return fail('Encre insuffisante');
-    p.ink-=recipe.cost;seal.recipe=recipe;
+    if(p.hp<recipe.cost)return fail('Encre insuffisante');
+    p.hp-=recipe.cost;seal.recipe=recipe;
     seal.nodes=[{x:seal.x,y:seal.y,hp:100,maxHp:100,lastHit:-1000,kind:'sigil'},...recipe.signs.map((sign,i)=>({x:seal.x+Math.cos(i*Math.PI*2/recipe.signs.length)*.58,y:seal.y+Math.sin(i*Math.PI*2/recipe.signs.length)*.58,hp:70,maxHp:70,lastHit:-1000,kind:'sign',name:sign.name}))];
     event(s,'inscribe',seal.x,seal.y,recipe.color);return {ok:true};
   }
@@ -131,7 +138,7 @@ export function command(s,c){
     if(seal.active||seal.charging){seal.active=false;seal.charging=0;return {ok:true};}
     if(!intact(s,seal))return fail('Cercle ou symbole brise: reparation necessaire');
     if(activeCount(s,owner)>=3)return fail('Trois cercles actifs maximum');
-    if(p.ink<seal.recipe.upkeep)return fail('Encre insuffisante');
+    if(p.hp<seal.recipe.upkeep)return fail('Encre insuffisante');
     seal.charging=1;return {ok:true};
   }
   return fail('Commande inconnue');
@@ -189,7 +196,7 @@ function spawn(s,seal){
   const radius=staticField?Math.max(1.2,r.radius):r.radius;
   s.effects.push({id:s.nextId++,source:seal.id,owner:seal.owner,x,y,px:x,py:y,angle,vx:staticField?0:Math.cos(angle)*r.speed,vy:staticField?0:Math.sin(angle)*r.speed,
     radius,life:staticField?.42*r.strength:r.range/Math.max(.1,r.speed),age:0,travel:0,recipe:r,power:r.power*(family==='water'&&pool?1-.35*pool.impurity:1),color:r.color});
-  if(has(r,'burst'))source.ink=Math.max(0,source.ink-.25);
+  if(has(r,'burst'))source.hp=Math.max(0,source.hp-.25);
 }
 function effects(s,dt){
   const pointInEffect=(e,p)=>distance(e,p)<e.radius&&!inkBlocks(e,p,s.strokes,e.source);
@@ -289,10 +296,10 @@ function moveObjects(s,dt,physics){
 function repair(s,dt){
   for(const request of s.repairs){
   if(!request)continue;const {owner,point}=request,p=s.players[owner];
-  if(p.ink<4*dt)continue;
+  if(p.hp<4*dt)continue;
   let hit=nearestSegment(s,point,owner,.65)?.segment;
   for(const seal of s.seals)if(seal.owner===owner)for(const node of seal.nodes)if(distance(point,node)<.22&&node.hp<node.maxHp)hit=node;
-  if(hit&&hit.hp<hit.maxHp&&hit.lastHit<s.time-.5){hit.hp=Math.min(hit.maxHp,hit.hp+8*dt);p.ink-=4*dt;}
+  if(hit&&hit.hp<hit.maxHp&&hit.lastHit<s.time-.5){hit.hp=Math.min(hit.maxHp,hit.hp+8*dt);p.hp-=4*dt;}
   }
 }
 function ai(s,dt){
@@ -326,15 +333,15 @@ function ai(s,dt){
   own=s.seals.filter(x=>x.owner===owner);
   for(const seal of own){command(s,{type:'aim',owner,id:seal.id,point:target});
     const unsafe=segmentDistance(p,seal,target)<1&&distance(p,seal)<distance(target,seal);
-    if((unsafe||p.ink<5)&&(seal.active||seal.charging))command(s,{type:'activate',owner,id:seal.id});
-    else if(!unsafe&&s.phase!=='preparation'&&!seal.active&&!seal.charging&&intact(s,seal)&&p.ink>15)command(s,{type:'activate',owner,id:seal.id});
+    if((unsafe||p.hp<5)&&(seal.active||seal.charging))command(s,{type:'activate',owner,id:seal.id});
+    else if(!unsafe&&s.phase!=='preparation'&&!seal.active&&!seal.charging&&intact(s,seal)&&p.hp>15)command(s,{type:'activate',owner,id:seal.id});
   }
   command(s,{type:'repair',owner:1,point:null});
   const damaged=own.find(x=>!intact(s,x));
-  if(damaged&&p.ink>20&&!threats.length){const stroke=s.strokes.find(x=>x.id===damaged.strokeId);const broken=stroke?.segments.filter(x=>x.hp<x.maxHp).sort((a,b)=>a.hp-b.hp)[0],node=damaged.nodes.find(x=>x.hp<x.maxHp);if(broken||node)command(s,{type:'repair',owner:1,point:broken?{x:(broken.a.x+broken.b.x)/2,y:(broken.a.y+broken.b.y)/2}:node});}
+  if(damaged&&p.hp>20&&!threats.length){const stroke=s.strokes.find(x=>x.id===damaged.strokeId);const broken=stroke?.segments.filter(x=>x.hp<x.maxHp).sort((a,b)=>a.hp-b.hp)[0],node=damaged.nodes.find(x=>x.hp<x.maxHp);if(broken||node)command(s,{type:'repair',owner:1,point:broken?{x:(broken.a.x+broken.b.x)/2,y:(broken.a.y+broken.b.y)/2}:node});}
   const threat=threats.sort((a,b)=>distance(a,p)-distance(b,p))[0];
   const protectedHere=threat&&s.strokes.some(st=>st.owner===owner&&!st.sealId&&st.segments.some(seg=>seg.hp>0&&segmentDistance(p,seg.a,seg.b)<4)&&inkBlocks(p,threat,[st],null));
-  if(threat&&p.ink>12&&!protectedHere&&s.time>=(s.aiShieldAt||0)){
+  if(threat&&p.hp>12&&!protectedHere&&s.time>=(s.aiShieldAt||0)){
     const a=Math.atan2(threat.y-p.y,threat.x-p.x);
     for(const reach of [1.8,1,.4]){
       const x=p.x+Math.cos(a)*reach,y=p.y+Math.sin(a)*reach;
@@ -343,7 +350,7 @@ function ai(s,dt){
       if(command(s,{type:'stroke',owner,points}).ok){s.aiShieldAt=s.time+2;break;}
     }
   }
-  if(range<12&&own.length<3&&p.ink>35){
+  if(range<12&&own.length<3&&p.hp>35){
     const i=own.length,a=Math.atan2(target.y-p.y,target.x-p.x)+(i===1?.8:i===2?-.8:0);
     const recipe=i===1?{sigil:'Vent',signs:['Colonne','Viseur']}:PRESETS[0];
     placement:for(const reach of [3,4.5])for(const offset of [0,.3,-.3,.6,-.6,1.2,-1.2,1.8,-1.8,Math.PI]){
@@ -355,10 +362,11 @@ function ai(s,dt){
   }
 }
 export function stepMatch(s,dt=RULES.step,physics=null){
-  if(s.paused||s.phase==='ended')return;
+  if(s.paused||finishIfInkEmpty(s))return;
   dt=clamp(dt,0,.05);s.time+=dt;s.phaseTime+=dt;
-  for(const p of s.players)p.ink=Math.min(RULES.inkCap,p.ink+RULES.regen*dt);
+  for(const p of s.players)p.hp=Math.min(RULES.health,p.hp+RULES.regen*dt);
   ai(s,dt);repair(s,dt);
+  if(finishIfInkEmpty(s))return;
   if(s.phase==='preparation'){if(s.phaseTime>=30){s.phase='combat';s.phaseTime=0;}return;}
   for(const seal of s.seals){
     if(!intact(s,seal)){seal.active=false;seal.charging=0;continue;}
@@ -367,13 +375,13 @@ export function stepMatch(s,dt=RULES.step,physics=null){
     const p=s.players[seal.owner],mass=s.objects.filter(o=>o.source===seal.id&&o.hp>0).reduce((n,o)=>n+o.mass,0);
     const collecting=has(seal.recipe,'collect')&&s.resources.some(r=>r.amount>0&&r.material===(seal.recipe.family==='water'?'water':'earth')&&distance(r,seal)<5);
     const cost=(seal.recipe.upkeep*(collecting?.6:1)+mass*.05)*dt;
-    if(p.ink<cost){seal.active=false;event(s,'empty',seal.x,seal.y,'#bbb');continue;}
-    p.ink-=cost;seal.pulse-=dt;
+    if(p.hp<cost){seal.active=false;event(s,'empty',seal.x,seal.y,'#bbb');continue;}
+    p.hp-=cost;seal.pulse-=dt;
     if(seal.pulse<=0){seal.pulse=.16;spawn(s,seal);}
   }
   effects(s,dt);moveObjects(s,dt,physics);
-  if(s.players.some(p=>p.hp<=0)){s.phase='ended';s.winner=s.players[0].hp<=0?(s.players[1].hp<=0?'draw':1):0;}
-  else if(s.phase==='combat'&&s.phaseTime>=300){if(Math.abs(s.players[0].hp-s.players[1].hp)>.01){s.phase='ended';s.winner=s.players[0].hp>s.players[1].hp?0:1;}else{s.phase='overtime';s.phaseTime=0;}}
+  if(finishIfInkEmpty(s))return;
+  if(s.phase==='combat'&&s.phaseTime>=300){if(Math.abs(s.players[0].hp-s.players[1].hp)>.01){s.phase='ended';s.winner=s.players[0].hp>s.players[1].hp?0:1;}else{s.phase='overtime';s.phaseTime=0;}}
   else if(s.phase==='overtime'&&s.phaseTime>=60){s.phase='ended';s.winner=Math.abs(s.players[0].hp-s.players[1].hp)<.01?'draw':s.players[0].hp>s.players[1].hp?0:1;}
 }
 export function advanceMatch(s,seconds){for(let remaining=seconds;remaining>1e-8;remaining-=RULES.step)stepMatch(s,Math.min(RULES.step,remaining));return s;}

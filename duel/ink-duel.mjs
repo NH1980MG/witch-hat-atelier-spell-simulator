@@ -1,10 +1,10 @@
 import {DUEL_CATALOG} from './ink-duel-catalog.mjs';
-import {createMatch,command as localCommand,stepMatch,sealAt,isSealIntact,RULES} from './ink-duel-engine.mjs?v=reactions-4';
-import {OnlineDuel} from './ink-duel-online.mjs?v=reactions-4';
+import {createMatch,command as localCommand,stepMatch,sealAt,isSealIntact,RULES} from './ink-duel-engine.mjs?v=vital-ink-5';
+import {OnlineDuel} from './ink-duel-online.mjs?v=vital-ink-5';
 import {nearestSegment,distance} from './ink-duel-strokes.mjs';
 import {DuelRenderer} from './ink-duel-renderer.mjs?v=steering-1';
 import {createDuelPhysics} from './ink-duel-world.mjs?v=stasis-2';
-import {rectangle,insideRect,strokePoints,attachGlyph,syncDrawnSeals,stampGlyph} from './ink-duel-freehand.mjs?v=5';
+import {rectangle,insideRect,strokePoints,attachGlyph,syncDrawnSeals,stampGlyph} from './ink-duel-freehand.mjs?v=vital-ink-5';
 
 const $=id=>document.getElementById(id),keys=new Set();
 import {effectAt,steerEffect} from './ink-duel-steering.mjs';
@@ -23,8 +23,8 @@ function available(entry){return entry.status!=='unavailable'&&(entry.status!=='
 function populateExamples(){const old=$('example').value;$('example').replaceChildren();for(const e of DUEL_CATALOG.filter(available)){const o=document.createElement('option');o.value=e.name;o.textContent=`${e.name}${s.usedTemplates.includes(e.name)?' (utilise)':''}`;o.disabled=s.usedTemplates.includes(e.name);$('example').append(o);}if([...$('example').options].some(o=>o.value===old&&!o.disabled))$('example').value=old;refreshExample();}
 function refreshExample(){const name=$('example').value,used=s.usedTemplates.includes(name);$('exampleImage').src=icon(name);$('stamp').disabled=!name||used||busy;$('exampleStatus').textContent=used?'Exemple deja utilise':'1 utilisation restante';$('exampleRemaining').textContent=`${DUEL_CATALOG.filter(available).length-s.usedTemplates.length}`;}
 function refresh(){
-  for(const [i,p]of s.players.entries()){$(i?'enemyHp':'yourHp').textContent=`${Math.ceil(p.hp)} / 300`;$(i?'enemyMeter':'yourMeter').value=p.hp;}
-  $('ink').textContent=Math.floor(s.players[0].ink);$('inkMeter').value=s.players[0].ink;
+  for(const [i,p]of s.players.entries()){$(i?'enemyHp':'yourHp').textContent=`${Math.ceil(p.hp)} / ${RULES.health}`;$(i?'enemyMeter':'yourMeter').value=p.hp;}
+  $('ink').textContent=Math.ceil(s.players[0].hp);$('inkMeter').value=s.players[0].hp;
   const own=s.seals.filter(x=>x.owner===0),seal=own.find(x=>x.id===selected),active=own.filter(x=>x.active||x.charging).length;
   const remaining=Math.max(0,Math.ceil((s.phase==='overtime'?60:300)-s.phaseTime));$('timer').textContent=s.phase==='preparation'?'LIBRE':`${String(Math.floor(remaining/60)).padStart(2,'0')}:${String(remaining%60).padStart(2,'0')}`;
   const phase={preparation:'Preparation libre',combat:'Combat',overtime:'Prolongation',ended:'Termine'}[s.phase];$('phase').textContent=phase;$('matchStatus').textContent=phase;$('activeCount').textContent=`${active} / 3 actifs`;$('begin').hidden=s.phase!=='preparation';$('pauseOverlay').hidden=!s.paused||busy||$('recognitionDialog').open||$('optionsDialog').open;
@@ -32,7 +32,7 @@ function refresh(){
   $('regionStatus').textContent=busy?'Analyse en cours...':!region?'Aucun perimetre':region.phase==='sizing'?'Premier coin fixe':`${region.strokeIds.length} trait(s) dans le perimetre`;$('analyze').disabled=busy||!region||region.phase!=='drawing'||!region.strokeIds.length;$('cancelRegion').disabled=!region||busy;$('zoomValue').textContent=`${Math.round(view.zoom*100)}%`;
   const signature=own.map(x=>`${x.id}:${x.active}:${x.charging>0}:${isSealIntact(s,x)}:${x.id===selected}`).join('|');
   if($('sealList').dataset.signature!==signature){$('sealList').dataset.signature=signature;$('sealList').replaceChildren();for(const item of own){const b=document.createElement('button');b.className=item.id===selected?'selected':'';b.textContent=`${item.recipe.sigil} · ${item.active?'actif':!isSealIntact(s,item)?'brise':'inactif'}`;b.addEventListener('click',()=>{select(item.id);setTool('select');});$('sealList').append(b);}}
-  if(s.phase==='ended'&&!resultShown){resultShown=true;$('resultTitle').textContent=s.winner==='draw'?'Egalite':s.winner===0?'Victoire':'Defaite';$('resultScore').textContent=`${Math.ceil(s.players[0].hp)} / ${Math.ceil(s.players[1].hp)} PV`;$('resultDialog').showModal();}
+  if(s.phase==='ended'&&!resultShown){resultShown=true;$('resultTitle').textContent=s.winner==='draw'?'Egalite':s.winner===0?'Victoire':'Defaite';$('resultScore').textContent=`${Math.ceil(s.players[0].hp)} / ${Math.ceil(s.players[1].hp)} encre vitale`;$('resultDialog').showModal();}
 }
 function sync(){const before=new Set(s.seals.map(x=>x.id));const messages=online?(online.action(s,{type:'sync'}),[]):syncDrawnSeals(s);if(messages.length)notify(messages.at(-1));for(const seal of s.seals)if(seal.owner===0&&!before.has(seal.id)){select(seal.id);if(s.phase!=='preparation')perform({type:'activate',id:seal.id});}invalidate();}
 function regionCorner(){
