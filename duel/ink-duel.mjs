@@ -1,9 +1,9 @@
 import {DUEL_CATALOG} from './ink-duel-catalog.mjs';
-import {createMatch,command as localCommand,stepMatch,sealAt,isSealIntact,RULES} from './ink-duel-engine.mjs?v=ai-tactics-3';
-import {OnlineDuel} from './ink-duel-online.mjs';
+import {createMatch,command as localCommand,stepMatch,sealAt,isSealIntact,RULES} from './ink-duel-engine.mjs?v=reactions-4';
+import {OnlineDuel} from './ink-duel-online.mjs?v=reactions-4';
 import {nearestSegment,distance} from './ink-duel-strokes.mjs';
 import {DuelRenderer} from './ink-duel-renderer.mjs?v=steering-1';
-import {createDuelPhysics} from './ink-duel-world.mjs';
+import {createDuelPhysics} from './ink-duel-world.mjs?v=stasis-2';
 import {rectangle,insideRect,strokePoints,attachGlyph,syncDrawnSeals,stampGlyph} from './ink-duel-freehand.mjs?v=5';
 
 const $=id=>document.getElementById(id),keys=new Set();

@@ -1,6 +1,7 @@
 import { compileDuelRecipe, PRESETS, DUEL_CATALOG } from './ink-duel-catalog.mjs';
 import { distance, makeStroke, ringPoints, nearestSegment, segmentDistance } from './ink-duel-strokes.mjs';
 import {moveAlongInk,inkBlocks} from './ink-duel-barriers.mjs';
+import {reactEffects} from './ink-duel-reactions.mjs';
 import {canWrite,fadeEffect} from './ink-duel-scale.mjs';
 
 export const RULES=Object.freeze({width:480,height:280,preparation:30,combat:300,overtime:60,health:300,ink:100,inkCap:150,regen:3,step:1/60,maxSeals:18,maxStrokes:400,maxParticles:350});
@@ -193,23 +194,25 @@ function spawn(s,seal){
 function effects(s,dt){
   const pointInEffect=(e,p)=>distance(e,p)<e.radius&&!inkBlocks(e,p,s.strokes,e.source);
   const heat=new Map(),wet=new Map(),wash=new Map(),nodeHeat=new Map(),wellHeat=[0,0];
+  const contactMap=new Map();
   for(const e of s.effects){
+    if(e.stoppedUntil>s.time){contactMap.set(e,new Set());continue;}
     e.age+=dt;e.life-=dt;e.px=e.x;e.py=e.y;
     const r=e.recipe,source=s.seals.find(x=>x.id===e.source);
-    const contacts=moveAlongInk(e,dt,s.strokes);
+    contactMap.set(e,moveAlongInk(e,dt,s.strokes));
     e.travel+=Math.hypot(e.vx,e.vy)*dt;
     fadeEffect(e);
     if(e.travel>r.range||e.x<0||e.x>RULES.width||e.y<0||e.y>RULES.height)e.life=0;
     if(e.life<=0)continue;
     if(has(r,'portal')&&e.age>.6&&!e.teleported&&source){const a=Math.atan2(source.target.y-source.y,source.target.x-source.x),d=Math.min(r.range,distance(source,source.target));e.x=clamp(source.x+Math.cos(a)*d,.5,RULES.width-.5);e.y=clamp(source.y+Math.sin(a)*d,.5,RULES.height-.5);e.teleported=true;event(s,'portal',e.x,e.y,r.color);}
+  }
+  reactEffects(s,dt);
+  for(const e of s.effects){
+    if(e.life<=0||e.stoppedUntil>s.time)continue;
+    const r=e.recipe,contacts=contactMap.get(e)||new Set();
     const fire=r.family==='fire',water=r.family==='water'||has(r,'cool');
     if(r.family==='wind'||r.family==='whorling-wind'||r.family==='guidance'||has(r,'pull')||has(r,'push')||has(r,'gather')){
-      for(const other of s.effects){if(other===e||other.owner===e.owner||!pointInEffect(e,other)||other.recipe.solid)continue;
-        const spin=r.family==='whorling-wind',pull=r.family==='guidance'||has(r,'pull')||has(r,'gather');
-        const a=spin?Math.atan2(other.y-e.y,other.x-e.x)+Math.PI/2:pull?Math.atan2(e.y-other.y,e.x-other.x):has(r,'push')?Math.atan2(other.y-e.y,other.x-e.x):e.angle;
-        other.vx+=Math.cos(a)*dt*5;other.vy+=Math.sin(a)*dt*5;
-      }
-      for(const o of s.objects){if(o.hp<=0||!pointInEffect(e,o))continue;
+      for(const o of s.objects){if(o.hp<=0||o.stoppedUntil>s.time||!pointInEffect(e,o))continue;
         const pull=r.family==='guidance'||has(r,'pull')||has(r,'gather'),a=pull?Math.atan2(e.y-o.y,e.x-o.x):has(r,'push')?Math.atan2(o.y-e.y,o.x-e.x):e.angle;
         o.vx+=Math.cos(a)*dt*9/o.mass;o.vy+=Math.sin(a)*dt*9/o.mass;
       }
@@ -219,15 +222,13 @@ function effects(s,dt){
       if(has(r,'crush'))o.hp=Math.max(0,o.hp-10*dt);else o.hp=Math.min(o.maxHp,o.hp+3*dt);
     }
     if(r.family==='time-stop')for(const seal of s.seals)if(seal.owner!==e.owner&&pointInEffect(e,seal)&&seal.immuneUntil<=s.time){seal.stoppedUntil=s.time+1.5;seal.immuneUntil=s.time+9.5;}
+    if(r.family==='time-stop')for(const o of s.objects)if(o.hp>0&&pointInEffect(e,o)&&(o.immuneUntil??0)<=s.time){o.stoppedUntil=s.time+1.5;o.immuneUntil=s.time+9.5;}
     if(has(r,'cool'))for(const o of s.objects)if(o.hp>0&&pointInEffect(e,o)){o.vx*=Math.exp(-dt*2);o.vy*=Math.exp(-dt*2);o.chilledUntil=s.time+.5;}
     if(r.family==='smoke'||has(r,'conceal'))for(const seal of s.seals)if(pointInEffect(e,seal))seal.hiddenUntil=s.time+.5;
-    if(r.family==='light'&&!has(r,'conceal'))for(const seal of s.seals)if(pointInEffect(e,seal))seal.revealedUntil=s.time+.5;
+    if(r.family==='light'&&!has(r,'conceal')&&!s.effects.some(f=>f.life>0&&f.recipe.family==='smoke'&&pointInEffect(f,e)))for(const seal of s.seals)if(pointInEffect(e,seal))seal.revealedUntil=s.time+.5;
     if(r.family==='repetition'){
       for(const stroke of s.strokes)if(stroke.owner===e.owner&&stroke.sealId!==e.source)for(const seg of stroke.segments)if(pointInEffect(e,seg.a)&&seg.lastHit<s.time-1)seg.hp=Math.min(seg.maxHp,seg.hp+dt*.8);
       for(const o of s.objects)if(o.owner===e.owner&&o.source!==e.source&&o.hp>0&&pointInEffect(e,o))o.hp=Math.min(o.maxHp,o.hp+dt*.8);
-    }
-    if(water){
-      for(const f of s.effects)if(f.recipe.family==='fire'&&pointInEffect(e,f))f.life=Math.min(f.life,.06);
     }
     if(fire||water){
       for(const stroke of s.strokes)for(const seg of stroke.segments){
@@ -241,8 +242,16 @@ function effects(s,dt){
     }
     for(const o of s.objects){
       if(o.hp<=0||o.source===e.source||o.height>.5||distance(o,e)>o.r+e.radius||inkBlocks(e,o,s.strokes,e.source))continue;
-      if(fire){o.hp=Math.max(0,o.hp-dt*2);if(Math.hypot(e.vx,e.vy)>0)e.life=0;}
-      if(water){o.vx+=e.vx*dt/o.mass;o.vy+=e.vy*dt/o.mass;}
+      if(fire){o.hp=Math.max(0,o.hp-dt*e.power*(o.material==='crystal'?12:2));if(Math.hypot(e.vx,e.vy)>0)e.life=0;}
+      if(water){
+        o.vx+=e.vx*dt/o.mass;o.vy+=e.vy*dt/o.mass;
+        o.wetUntil=s.time+1;
+        if(r.family==='water'&&o.material==='earth')o.hp=Math.max(0,o.hp-dt*e.power*2);
+      }
+      // Solid obstacles intercept matter and air; light passes through crystal.
+      if(!r.solid&&['fire','water','wind','whorling-wind','air','smoke','light','unburning-fire'].includes(r.family)&&!(r.family==='light'&&o.material==='crystal')){
+        e.life=0;
+      }
     }
   }
   for(const [seg,dps]of heat)if(!wet.has(seg)&&!(seg.wetUntil>s.time)){seg.burningUntil=s.time+.25;damageSegment(s,seg,dps*dt);}
@@ -252,10 +261,15 @@ function effects(s,dt){
   s.effects=s.effects.filter(e=>e.life>0);
 }
 function moveObjects(s,dt,physics){
+  for(const o of s.objects){
+    if(o.stoppedUntil>s.time){o.stasisVelocity??={x:o.vx,y:o.vy};o.vx=o.vy=0;}
+    else if(o.stasisVelocity){o.vx=o.stasisVelocity.x;o.vy=o.stasisVelocity.y;delete o.stasisVelocity;}
+  }
   if(physics)physics.step(s.objects,dt);
   for(const o of s.objects){
     if(o.hp<=0)continue;
     if(o.lifeUntil&&o.lifeUntil<s.time){o.hp=0;continue;}
+    if(o.stoppedUntil>s.time){o.vx=o.vy=0;continue;}
     if(o.boundUntil>s.time){o.vx=0;o.vy=0;}
     if(o.floatingUntil&&o.floatingUntil<s.time)o.height=0;
     if(!physics){o.x=clamp(o.x+o.vx*dt,o.r,RULES.width-o.r);o.y=clamp(o.y+o.vy*dt,o.r,RULES.height-o.r);
@@ -305,9 +319,10 @@ function ai(s,dt){
     if(best){p.x=best.x;p.y=best.y;s.aiHeading=best.heading;}
   }
   if(s.time<s.aiTime)return;s.aiTime=s.time+.6;
+  s.strokes=s.strokes.filter(st=>st.owner!==owner||st.sealId||st.segments.some(seg=>seg.hp>0));
   let own=s.seals.filter(x=>x.owner===owner);
   // Retire out-of-range positions so pursuit does not leave every slot behind.
-  for(const seal of own)if(distance(seal,p)>8||distance(seal,target)>seal.recipe.range+3)command(s,{type:'remove',owner,id:seal.id});
+  for(const seal of own)if(distance(seal,p)>8||distance(seal,target)>seal.recipe.range+3||(segmentDistance(p,seal,target)<1&&distance(p,seal)<distance(target,seal)))command(s,{type:'remove',owner,id:seal.id});
   own=s.seals.filter(x=>x.owner===owner);
   for(const seal of own){command(s,{type:'aim',owner,id:seal.id,point:target});
     const unsafe=segmentDistance(p,seal,target)<1&&distance(p,seal)<distance(target,seal);

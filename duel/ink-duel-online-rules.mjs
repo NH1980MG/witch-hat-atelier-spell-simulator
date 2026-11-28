@@ -1,4 +1,4 @@
-import {command} from './ink-duel-engine.mjs';
+import {command} from './ink-duel-engine.mjs?v=reactions-4';
 import {attachGlyph,stampGlyph,syncDrawnSeals} from './ink-duel-freehand.mjs';
 import {steerEffect} from './ink-duel-steering.mjs';
 

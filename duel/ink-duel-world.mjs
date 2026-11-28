@@ -21,6 +21,8 @@ export async function createDuelPhysics(){
           const collider=world.createCollider(desc.setMass(o.mass).setRestitution(.25),body);
           item={body,collider};bodies.set(o.id,item);
         }
+        const bodyType=o.stasisVelocity?RAPIER.RigidBodyType.Fixed:RAPIER.RigidBodyType.Dynamic;
+        if(item.body.bodyType()!==bodyType)item.body.setBodyType(bodyType,true);
         item.body.setTranslation({x:o.x,y:0,z:o.y},true);
         item.body.setLinvel({x:o.vx,y:0,z:o.vy},true);
         item.collider.setSensor(o.height>.5);

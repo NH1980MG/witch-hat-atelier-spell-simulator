@@ -1,5 +1,5 @@
-import {applyOnlineAction,flipPlayers} from './ink-duel-online-rules.mjs';
-import {createMatch,stepMatch,isSealIntact} from './ink-duel-engine.mjs';
+import {applyOnlineAction,flipPlayers} from './ink-duel-online-rules.mjs?v=reactions-4';
+import {createMatch,stepMatch,isSealIntact} from './ink-duel-engine.mjs?v=reactions-4';
 import {DUEL_CLOUD} from './ink-duel-cloud-config.mjs';
 import {DuelWire,encodeSnapshot,decodeSnapshot} from './ink-duel-wire.mjs';
 
