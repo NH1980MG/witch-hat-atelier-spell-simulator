@@ -3,6 +3,7 @@ const has=(e,op)=>e.recipe.ops.includes(op);
 const wind=e=>['wind','whorling-wind','guidance'].includes(e.recipe.family)||['pull','push','gather'].some(op=>has(e,op));
 const cooling=e=>e.recipe.family==='water'&&!e.recipe.solid||has(e,'cool');
 const flame=e=>['fire','unburning-fire'].includes(e.recipe.family);
+const affects=(a,b)=>(wind(a)||has(a,'cool'))&&!b.recipe.solid||cooling(a)&&flame(b)||a.recipe.family==='time-stop'&&b.recipe.family!=='time-stop'||a.recipe.family==='smoke'&&b.recipe.family==='light';
 function weaken(e,amount){
   e.basePower=Math.max(0,(e.basePower??e.power)-amount);
   e.power=Math.max(0,e.basePower*(e.fade??1));
@@ -14,6 +15,7 @@ export function reactEffects(s,dt){
   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
     const a=live[i],b=live[j];
     if(a.life<=0||b.life<=0||Math.hypot(a.x-b.x,a.y-b.y)>=a.radius+b.radius)continue;
+    if(!affects(a,b)&&!affects(b,a))continue;
     const barriers=s.strokes.filter(st=>st.sealId!==a.source&&st.sealId!==b.source);
     if(inkBlocks(a,b,barriers,null))continue;
     for(const [field,other] of [[a,b],[b,a]]){

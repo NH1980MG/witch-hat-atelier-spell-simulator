@@ -49,7 +49,7 @@ Ce banc de test n'est pas déployé dans l'artefact public.
 Les états ajoutés sont de simples nombres et objets sérialisables ; aucune
 modification du protocole en ligne ni de Supabase n'est nécessaire.
 
-Validation de cette correction : 759 tests automatisés réussis, matrice de
+Validation de cette correction : 760 tests automatisés réussis, matrice de
 65 600 variantes et audit de sécurité validés. Dans le navigateur : combat solo
 jusqu'à la défaite, dessin libre en préparation, extinction eau/feu et déviation
 vent/fumée vérifiés avec toile non vide. Les deux tests en ligne à deux clients
@@ -57,3 +57,7 @@ vent/fumée vérifiés avec toile non vide. Les deux tests en ligne à deux clie
 combat partagé et déplacement. Cela ne constitue pas une garantie d'absence
 de bugs dans toutes les combinaisons. La physique Rapier du solo et la physique
 simplifiée en ligne restent distinctes ; les règles de réaction sont communes.
+
+Le passage de réaction évite les tests de collision pour les familles neutres.
+Un essai local avec 100 paquets de feu superposés et 1 000 segments éloignés
+est passé de 39,5 ms à environ 1 ms par passage (mesure indicative).
