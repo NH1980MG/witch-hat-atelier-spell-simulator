@@ -1,9 +1,12 @@
-import {inkBlocks} from './ink-duel-barriers.mjs?v=performance-6';
+import {inkBlocks} from './ink-duel-barriers.mjs?v=reactions-7';
 const has=(e,op)=>e.recipe.ops.includes(op);
 const wind=e=>['wind','whorling-wind','guidance'].includes(e.recipe.family)||['pull','push','gather'].some(op=>has(e,op));
 const cooling=e=>e.recipe.family==='water'&&!e.recipe.solid||has(e,'cool');
 const flame=e=>['fire','unburning-fire'].includes(e.recipe.family);
-const affects=(a,b)=>(wind(a)||has(a,'cool'))&&!b.recipe.solid||cooling(a)&&flame(b)||a.recipe.family==='time-stop'&&b.recipe.family!=='time-stop'||a.recipe.family==='smoke'&&b.recipe.family==='light';
+// Only matter and air drift with wind or cold; light, stasis and other meta fields stay put.
+const FLUIDS=new Set(['fire','unburning-fire','water','wind','whorling-wind','air','smoke']);
+const fluid=e=>FLUIDS.has(e.recipe.family)&&!e.recipe.solid;
+const affects=(a,b)=>(wind(a)||has(a,'cool'))&&fluid(b)||cooling(a)&&flame(b)||a.recipe.family==='time-stop'&&b.recipe.family!=='time-stop'||a.recipe.family==='smoke'&&b.recipe.family==='light';
 function weaken(e,amount){
   e.basePower=Math.max(0,(e.basePower??e.power)-amount);
   e.power=Math.max(0,e.basePower*(e.fade??1));
@@ -22,14 +25,14 @@ export function reactEffects(s,dt,ink=s.strokes){
       const family=field.recipe.family;
       if(family==='time-stop'&&other.recipe.family!=='time-stop'&&(other.immuneUntil??0)<=s.time){other.stoppedUntil=s.time+1.5;other.immuneUntil=s.time+9.5;}
       if(other.stoppedUntil>s.time||field.stoppedUntil>s.time)continue;
-      if(wind(field)&&!other.recipe.solid){
+      if(wind(field)&&fluid(other)){
         const pull=family==='guidance'||has(field,'pull')||has(field,'gather');
         const angle=family==='whorling-wind'?Math.atan2(other.y-field.y,other.x-field.x)+Math.PI/2:pull?Math.atan2(field.y-other.y,field.x-other.x):has(field,'push')?Math.atan2(other.y-field.y,other.x-field.x):field.angle;
         const force=Math.min(3,field.power)*dt*5;
         other.vx+=Math.cos(angle)*force;other.vy+=Math.sin(angle)*force;
         if(other.recipe.family==='smoke')weaken(other,dt*field.power);
       }
-      if(has(field,'cool')&&!other.recipe.solid){other.vx*=Math.exp(-dt*3*field.power);other.vy*=Math.exp(-dt*3*field.power);}
+      if(has(field,'cool')&&fluid(other)){other.vx*=Math.exp(-dt*3*field.power);other.vy*=Math.exp(-dt*3*field.power);}
       if(cooling(field)&&flame(other)){
         const amount=Math.min(other.basePower??other.power,field.basePower??field.power,dt*8*field.power);
         weaken(other,amount);weaken(field,amount*.5);

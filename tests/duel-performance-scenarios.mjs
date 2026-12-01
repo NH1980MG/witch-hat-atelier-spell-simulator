@@ -1,4 +1,4 @@
-import {createMatch,command,advanceMatch} from '../duel/ink-duel-engine.mjs?v=performance-6';
+import {createMatch,command,advanceMatch} from '../duel/ink-duel-engine.mjs?v=reactions-7';
 import {makeStroke} from '../duel/ink-duel-strokes.mjs';
 export function performanceMatch(detailed=false){
   const s=createMatch({ai:false});

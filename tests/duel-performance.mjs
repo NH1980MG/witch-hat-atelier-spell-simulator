@@ -1,6 +1,6 @@
 import {performanceMatch} from './duel-performance-scenarios.mjs?v=2';
-import {stepMatch} from '../duel/ink-duel-engine.mjs?v=performance-6';
-import {DuelRenderer} from '../duel/ink-duel-renderer.mjs?v=performance-6';
+import {stepMatch} from '../duel/ink-duel-engine.mjs?v=reactions-7';
+import {DuelRenderer} from '../duel/ink-duel-renderer.mjs?v=reactions-7';
 import {createDuelPhysics} from '../duel/ink-duel-world.mjs';
 const output=document.querySelector('#metrics'),view=new DuelRenderer(document.querySelector('#arena'));
 const physics=await createDuelPhysics();
