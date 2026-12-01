@@ -37,6 +37,13 @@ réparation restent actives. Les effets disparaissent en fin de portée.
   positions et cherche un nouvel emplacement.
 - Les boucliers entièrement détruits du bot conservaient des places dans
   la limite des traits. Ils sont retirés, sans toucher aux traits du joueur.
+- Un paquet arrêté par un obstacle solide pouvait encore brûler un encrier
+  ou un trait situé derrière, pendant le pas de l'interception. L'obstacle est
+  désormais résolu avant les dégâts.
+- Le vent déplaçait aussi la lumière, la répétition et la stase. Il ne dévie
+  plus que les fluides : feu, flammes sans chaleur, eau, vent, air et fumée.
+- Un entretien ou un lancement qui vidait une réserve laissait les autres
+  cercles tirer dans le même pas. La partie s'arrête dès qu'une réserve est vide.
 
 ## Vérification reproductible
 

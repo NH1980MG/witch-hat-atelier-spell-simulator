@@ -1,8 +1,8 @@
 import {finishIfInkEmpty} from './ink-duel-vital-ink.mjs';
 import { compileDuelRecipe, PRESETS, DUEL_CATALOG } from './ink-duel-catalog.mjs';
 import { distance, makeStroke, ringPoints, nearestSegment, segmentDistance } from './ink-duel-strokes.mjs';
-import {moveAlongInk,inkBlocks,createInkIndex} from './ink-duel-barriers.mjs?v=performance-6';
-import {reactEffects} from './ink-duel-reactions.mjs?v=performance-6';
+import {moveAlongInk,inkBlocks,createInkIndex} from './ink-duel-barriers.mjs?v=reactions-7';
+import {reactEffects} from './ink-duel-reactions.mjs?v=reactions-7';
 import {canWrite,fadeEffect} from './ink-duel-scale.mjs';
 
 export const RULES=Object.freeze({width:480,height:280,preparation:30,combat:300,overtime:60,health:300,regen:3,step:1/60,maxSeals:18,maxStrokes:400,maxParticles:350});
@@ -237,16 +237,7 @@ function effects(s,dt,ink){
       for(const stroke of ink.near(e,e.radius))if(stroke.owner===e.owner&&stroke.sealId!==e.source)for(const seg of stroke.segments)if(pointInEffect(e,seg.a)&&seg.lastHit<s.time-1)seg.hp=Math.min(seg.maxHp,seg.hp+dt*.8);
       for(const o of s.objects)if(o.owner===e.owner&&o.source!==e.source&&o.hp>0&&pointInEffect(e,o))o.hp=Math.min(o.maxHp,o.hp+dt*.8);
     }
-    if(fire||water){
-      for(const stroke of ink.near(e,e.radius,contacts))for(const seg of stroke.segments){
-        const mid={x:(seg.a.x+seg.b.x)/2,y:(seg.a.y+seg.b.y)/2};
-        if(seg.hp>0&&(contacts.has(seg)||pointInEffect(e,mid))&&stroke.sealId!==e.source){
-          if(fire)heat.set(seg,Math.max(heat.get(seg)||0,5*e.power));else {wet.set(seg,true);seg.wetUntil=s.time+1;if(r.family==='water')wash.set(seg,Math.max(wash.get(seg)||0,2*e.power));}
-        }
-      }
-      for(const seal of s.seals)if(seal.id!==e.source)for(const n of seal.nodes)if(pointInEffect(e,n)&&fire)nodeHeat.set(n,Math.max(nodeHeat.get(n)||0,5*e.power));
-      for(let i=0;i<2;i++)if(distance(e,s.players[i])<e.radius+.5&&fire&&!inkBlocks(e,s.players[i],ink,e.source))wellHeat[i]=Math.max(wellHeat[i],10*e.power);
-    }
+    // Solid obstacles are resolved first, so an intercepted packet deals no damage behind them.
     for(const o of s.objects){
       if(o.hp<=0||o.source===e.source||o.height>.5||distance(o,e)>o.r+e.radius||inkBlocks(e,o,ink,e.source))continue;
       if(fire){o.hp=Math.max(0,o.hp-dt*e.power*(o.material==='crystal'?12:2));if(Math.hypot(e.vx,e.vy)>0)e.life=0;}
@@ -259,6 +250,17 @@ function effects(s,dt,ink){
       if(!r.solid&&['fire','water','wind','whorling-wind','air','smoke','light','unburning-fire'].includes(r.family)&&!(r.family==='light'&&o.material==='crystal')){
         e.life=0;
       }
+    }
+    if(e.life<=0)continue;
+    if(fire||water){
+      for(const stroke of ink.near(e,e.radius,contacts))for(const seg of stroke.segments){
+        const mid={x:(seg.a.x+seg.b.x)/2,y:(seg.a.y+seg.b.y)/2};
+        if(seg.hp>0&&(contacts.has(seg)||pointInEffect(e,mid))&&stroke.sealId!==e.source){
+          if(fire)heat.set(seg,Math.max(heat.get(seg)||0,5*e.power));else {wet.set(seg,true);seg.wetUntil=s.time+1;if(r.family==='water')wash.set(seg,Math.max(wash.get(seg)||0,2*e.power));}
+        }
+      }
+      for(const seal of s.seals)if(seal.id!==e.source)for(const n of seal.nodes)if(pointInEffect(e,n)&&fire)nodeHeat.set(n,Math.max(nodeHeat.get(n)||0,5*e.power));
+      for(let i=0;i<2;i++)if(distance(e,s.players[i])<e.radius+.5&&fire&&!inkBlocks(e,s.players[i],ink,e.source))wellHeat[i]=Math.max(wellHeat[i],10*e.power);
     }
   }
   for(const [seg,dps]of heat)if(!wet.has(seg)&&!(seg.wetUntil>s.time)){seg.burningUntil=s.time+.25;damageSegment(s,seg,dps*dt);}
@@ -378,6 +380,8 @@ export function stepMatch(s,dt=RULES.step,physics=null){
     if(p.hp<cost){seal.active=false;event(s,'empty',seal.x,seal.y,'#bbb');continue;}
     p.hp-=cost;seal.pulse-=dt;
     if(seal.pulse<=0){seal.pulse=.16;spawn(s,seal);}
+    // Upkeep or a burst cost can empty a reserve: stop the tick before anyone casts again.
+    if(finishIfInkEmpty(s))return;
   }
   const ink=createInkIndex(s.strokes);
   effects(s,dt,ink);moveObjects(s,dt,physics,ink);
